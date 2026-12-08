@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Meu Arcade - Jogos Clássicos</title>
+    <title>ID Jogos - Arcade</title>
     <style>
         body {
             background-color: #0f172a;
@@ -19,7 +19,7 @@
         }
         header {
             text-align: center;
-            margin-bottom: 50px;
+            margin-bottom: 40px;
         }
         h1 {
             font-size: 42px;
@@ -40,6 +40,7 @@
             gap: 25px;
             width: 100%;
             max-width: 900px;
+            margin-bottom: 50px;
         }
         .card {
             background-color: #1e293b;
@@ -86,9 +87,69 @@
         .card:hover .botao {
             background-color: #7dd3fc;
         }
+        .secao-ranking {
+            width: 100%;
+            max-width: 700px;
+            background-color: #1e293b;
+            border: 2px solid #334155;
+            border-radius: 12px;
+            padding: 25px;
+            box-sizing: border-box;
+        }
+        .secao-ranking h2 {
+            text-align: center;
+            margin: 0 0 20px 0;
+            color: #facc15;
+            font-size: 24px;
+        }
+        .abas {
+            display: flex;
+            justify-content: center;
+            gap: 10px;
+            margin-bottom: 20px;
+            flex-wrap: wrap;
+        }
+        .aba-btn {
+            background-color: #0f172a;
+            color: #94a3b8;
+            border: 1px solid #334155;
+            padding: 8px 18px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: bold;
+            font-size: 14px;
+            transition: all 0.2s;
+        }
+        .aba-btn.ativa, .aba-btn:hover {
+            background-color: #38bdf8;
+            color: #0f172a;
+            border-color: #38bdf8;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+        }
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid #334155;
+        }
+        th {
+            color: #94a3b8;
+            font-size: 13px;
+            text-transform: uppercase;
+        }
+        tr:last-child td {
+            border-bottom: none;
+        }
+        .vazio {
+            text-align: center;
+            color: #64748b;
+            padding: 20px;
+        }
         footer {
             margin-top: auto;
-            padding-top: 50px;
+            padding-top: 40px;
             color: #64748b;
             font-size: 13px;
         }
@@ -97,32 +158,29 @@
 <body>
 
     <header>
-        <h1>🕹️ MEU ARCADE</h1>
-        <p class="subtitulo">Escolha um jogo abaixo e divirta-se diretamente no navegador</p>
+        <h1>🕹️ ID JOGOS</h1>
+        <p class="subtitulo">Escolha um jogo abaixo e entre para o Top 10 Global</p>
     </header>
 
     <main class="grade-jogos">
-        <!-- Card Snake -->
         <a href="snake.html" class="card">
             <div>
                 <div class="icone">🐍</div>
                 <h2>Snake Game</h2>
-                <p>O clássico jogo da cobrinha. Colete as frutas para crescer sem bater nas paredes ou em si mesmo.</p>
+                <p>O clássico jogo da cobrinha. Colete as frutas para crescer sem bater nas paredes.</p>
             </div>
             <span class="botao">Jogar Agora</span>
         </a>
 
-        <!-- Card Flappy Bird -->
         <a href="flappy.html" class="card">
             <div>
                 <div class="icone">🐦</div>
                 <h2>Flappy Bird</h2>
-                <p>Desvie dos canos controlando a altura do voo e tente bater seu próprio recorde.</p>
+                <p>Desvie dos canos controlando a altura do voo e tente bater o recorde.</p>
             </div>
             <span class="botao">Jogar Agora</span>
         </a>
 
-        <!-- Card Tetris -->
         <a href="tetris.html" class="card">
             <div>
                 <div class="icone">🧱</div>
@@ -133,9 +191,60 @@
         </a>
     </main>
 
+    <section class="secao-ranking">
+        <h2>🏆 Top 10 Global</h2>
+        <div class="abas">
+            <button class="aba-btn ativa" onclick="mostrarRanking('snake', this)">🐍 Snake</button>
+            <button class="aba-btn" onclick="mostrarRanking('flappy', this)">🐦 Flappy Bird</button>
+            <button class="aba-btn" onclick="mostrarRanking('tetris', this)">🧱 Tetris</button>
+        </div>
+        <table>
+            <thead>
+                <tr>
+                    <th>#</th>
+                    <th>Nome</th>
+                    <th>Pontuação</th>
+                    <th>Data</th>
+                </tr>
+            </thead>
+            <tbody id="tabela-corpo"></tbody>
+        </table>
+    </section>
+
     <footer>
-        Desenvolvido em HTML5, CSS e JavaScript
+        ID Jogos • Desenvolvido em HTML5, CSS e JavaScript
     </footer>
 
+    <script type="module">
+        import { buscarTop10 } from './ranking-global.js';
+
+        window.mostrarRanking = async function(jogo, botao) {
+            if (botao) {
+                document.querySelectorAll('.aba-btn').forEach(b => b.classList.remove('ativa'));
+                botao.classList.add('ativa');
+            }
+
+            const corpo = document.getElementById('tabela-corpo');
+            corpo.innerHTML = '<tr><td colspan="4" class="vazio">Carregando ranking global...</td></tr>';
+
+            const dados = await buscarTop10(jogo);
+
+            if (dados.length === 0) {
+                corpo.innerHTML = '<tr><td colspan="4" class="vazio">Nenhuma pontuação registrada ainda. Seja o primeiro!</td></tr>';
+                return;
+            }
+
+            corpo.innerHTML = dados.map((item, index) => `
+                <tr>
+                    <td><b>${index + 1}º</b></td>
+                    <td>${item.nome}</td>
+                    <td style="color: #4ade80; font-weight: bold;">${item.pontos}</td>
+                    <td style="color: #94a3b8; font-size: 13px;">${item.data}</td>
+                </tr>
+            `).join('');
+        };
+
+        mostrarRanking('snake');
+    </script>
 </body>
 </html>

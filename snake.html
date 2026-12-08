@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Jogo da Cobrinha</title>
+    <title>Snake Game</title>
     <style>
         body {
             background-color: #121212;
@@ -13,8 +13,28 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            height: 100vh;
+            min-height: 100vh;
             margin: 0;
+        }
+        .btn-voltar {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background-color: #1e293b;
+            color: #f8fafc;
+            text-decoration: none;
+            padding: 10px 16px;
+            border-radius: 8px;
+            border: 2px solid #334155;
+            font-weight: bold;
+            font-size: 14px;
+            transition: all 0.2s;
+            z-index: 1000;
+        }
+        .btn-voltar:hover {
+            border-color: #4ade80;
+            color: #4ade80;
+            transform: translateX(-3px);
         }
         h1 {
             margin: 0 0 10px 0;
@@ -25,11 +45,44 @@
             font-size: 20px;
             margin-bottom: 15px;
         }
+        .area-jogo {
+            display: flex;
+            gap: 25px;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
         canvas {
             background-color: #1e1e1e;
             border: 3px solid #4ade80;
             box-shadow: 0 0 20px rgba(74, 222, 128, 0.2);
         }
+        .ranking-box {
+            background-color: #1e1e1e;
+            border: 2px solid #333;
+            border-radius: 8px;
+            padding: 15px;
+            width: 260px;
+        }
+        .ranking-box h3 {
+            margin: 0 0 10px 0;
+            color: #4ade80;
+            text-align: center;
+            font-size: 16px;
+        }
+        .ranking-lista {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            font-size: 13px;
+        }
+        .ranking-lista li {
+            display: flex;
+            justify-content: space-between;
+            padding: 6px 0;
+            border-bottom: 1px solid #2e2e2e;
+        }
+        .ranking-lista li:last-child { border-bottom: none; }
         p {
             color: #a1a1aa;
             font-size: 14px;
@@ -39,12 +92,25 @@
 </head>
 <body>
 
+    <a href="index.html" class="btn-voltar">⬅ Voltar ao Menu</a>
+
     <h1>🐍 Snake Game</h1>
     <div id="placar">Pontuação: 0</div>
-    <canvas id="tela" width="400" height="400"></canvas>
+
+    <div class="area-jogo">
+        <canvas id="tela" width="400" height="400"></canvas>
+
+        <div class="ranking-box">
+            <h3>🏆 Top 10 Global</h3>
+            <ul class="ranking-lista" id="lista-ranking"></ul>
+        </div>
+    </div>
+
     <p>Use as <b>setas do teclado</b> para mover. Pressione <b>Espaço</b> para reiniciar após perder.</p>
 
-    <script>
+    <script type="module">
+        import { buscarTop10, registrarPontuacaoGlobal } from './ranking-global.js';
+
         const canvas = document.getElementById("tela");
         const ctx = canvas.getContext("2d");
         const placarEl = document.getElementById("placar");
@@ -54,6 +120,23 @@
 
         let cobra, comida, dx, dy, pontuacao, gameOver, intervalo;
 
+        async function atualizarRankingTela() {
+            const lista = document.getElementById("lista-ranking");
+            lista.innerHTML = "<li style='color:#777; justify-content:center;'>Carregando...</li>";
+            const ranking = await buscarTop10("snake");
+
+            if (ranking.length === 0) {
+                lista.innerHTML = "<li style='color:#777; justify-content:center;'>Sem recordes ainda</li>";
+                return;
+            }
+            lista.innerHTML = ranking.map((r, i) => `
+                <li>
+                    <span><b>${i + 1}.</b> ${r.nome}</span>
+                    <span><b style="color:#4ade80">${r.pontos}</b> <small style="color:#777">(${r.data.slice(0,5)})</small></span>
+                </li>
+            `).join("");
+        }
+
         function iniciarJogo() {
             cobra = [{ x: 10, y: 10 }];
             dx = 0;
@@ -62,6 +145,7 @@
             gameOver = false;
             placarEl.innerText = "Pontuação: 0";
             gerarComida();
+            atualizarRankingTela();
 
             clearInterval(intervalo);
             intervalo = setInterval(atualizar, 100);
@@ -72,7 +156,6 @@
                 x: Math.floor(Math.random() * totalBlocos),
                 y: Math.floor(Math.random() * totalBlocos)
             };
-            // Evita que a comida nasça em cima da cobra
             for (let parte of cobra) {
                 if (parte.x === comida.x && parte.y === comida.y) {
                     gerarComida();
@@ -84,14 +167,9 @@
         function atualizar() {
             if (gameOver) return;
 
-            // Só move se o jogador já apertou alguma tecla
             if (dx !== 0 || dy !== 0) {
-                const novaCabeca = {
-                    x: cobra[0].x + dx,
-                    y: cobra[0].y + dy
-                };
+                const novaCabeca = { x: cobra[0].x + dx, y: cobra[0].y + dy };
 
-                // Verifica colisão com paredes
                 if (
                     novaCabeca.x < 0 || novaCabeca.x >= totalBlocos ||
                     novaCabeca.y < 0 || novaCabeca.y >= totalBlocos
@@ -100,7 +178,6 @@
                     return;
                 }
 
-                // Verifica colisão com o próprio corpo
                 for (let parte of cobra) {
                     if (parte.x === novaCabeca.x && parte.y === novaCabeca.y) {
                         finalizarJogo();
@@ -110,7 +187,6 @@
 
                 cobra.unshift(novaCabeca);
 
-                // Verifica se comeu a comida
                 if (novaCabeca.x === comida.x && novaCabeca.y === comida.y) {
                     pontuacao += 10;
                     placarEl.innerText = "Pontuação: " + pontuacao;
@@ -124,21 +200,17 @@
         }
 
         function desenhar() {
-            // Limpa a tela
             ctx.fillStyle = "#1e1e1e";
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            // Desenha a comida
             ctx.fillStyle = "#f87171";
             ctx.fillRect(comida.x * tamanhoGrade, comida.y * tamanhoGrade, tamanhoGrade - 2, tamanhoGrade - 2);
 
-            // Desenha a cobra
             cobra.forEach((parte, index) => {
                 ctx.fillStyle = index === 0 ? "#4ade80" : "#22c55e";
                 ctx.fillRect(parte.x * tamanhoGrade, parte.y * tamanhoGrade, tamanhoGrade - 2, tamanhoGrade - 2);
             });
 
-            // Tela de Game Over
             if (gameOver) {
                 ctx.fillStyle = "rgba(0, 0, 0, 0.75)";
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -157,6 +229,7 @@
         function finalizarJogo() {
             gameOver = true;
             desenhar();
+            registrarPontuacaoGlobal("snake", pontuacao, atualizarRankingTela);
         }
 
         document.addEventListener("keydown", (e) => {

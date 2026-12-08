@@ -13,14 +13,41 @@
             flex-direction: column;
             align-items: center;
             justify-content: center;
-            height: 100vh;
+            min-height: 100vh;
             margin: 0;
             user-select: none;
+        }
+        .btn-voltar {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background-color: #1e293b;
+            color: #f8fafc;
+            text-decoration: none;
+            padding: 10px 16px;
+            border-radius: 8px;
+            border: 2px solid #334155;
+            font-weight: bold;
+            font-size: 14px;
+            transition: all 0.2s;
+            z-index: 1000;
+        }
+        .btn-voltar:hover {
+            border-color: #facc15;
+            color: #facc15;
+            transform: translateX(-3px);
         }
         h1 {
             margin: 0 0 10px 0;
             font-size: 28px;
             color: #facc15;
+        }
+        .area-jogo {
+            display: flex;
+            gap: 25px;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            justify-content: center;
         }
         canvas {
             background-color: #38bdf8;
@@ -29,6 +56,32 @@
             box-shadow: 0 0 20px rgba(250, 204, 21, 0.2);
             cursor: pointer;
         }
+        .ranking-box {
+            background-color: #1e1e1e;
+            border: 2px solid #333;
+            border-radius: 8px;
+            padding: 15px;
+            width: 260px;
+        }
+        .ranking-box h3 {
+            margin: 0 0 10px 0;
+            color: #facc15;
+            text-align: center;
+            font-size: 16px;
+        }
+        .ranking-lista {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            font-size: 13px;
+        }
+        .ranking-lista li {
+            display: flex;
+            justify-content: space-between;
+            padding: 6px 0;
+            border-bottom: 1px solid #2e2e2e;
+        }
+        .ranking-lista li:last-child { border-bottom: none; }
         p {
             color: #a1a1aa;
             font-size: 14px;
@@ -38,41 +91,67 @@
 </head>
 <body>
 
+    <a href="index.html" class="btn-voltar">⬅ Voltar ao Menu</a>
+
     <h1>🐦 Flappy Bird</h1>
-    <canvas id="tela" width="360" height="540"></canvas>
+
+    <div class="area-jogo">
+        <canvas id="tela" width="360" height="540"></canvas>
+
+        <div class="ranking-box">
+            <h3>🏆 Top 10 Global</h3>
+            <ul class="ranking-lista" id="lista-ranking"></ul>
+        </div>
+    </div>
+
     <p>Pressione <b>Espaço</b>, <b>Seta para Cima</b> ou <b>Clique na tela</b> para voar.</p>
 
-    <script>
+    <script type="module">
+        import { buscarTop10, registrarPontuacaoGlobal } from './ranking-global.js';
+
         const canvas = document.getElementById("tela");
         const ctx = canvas.getContext("2d");
 
-        // Variáveis do jogo
         let passaro, canos, pontuacao, recorde, estado, frame;
         recorde = 0;
 
-        // Configurações físicas
         const gravidade = 0.45;
         const pulo = -7.5;
         const larguraCano = 55;
         const aberturaCano = 135;
         const velocidadeCano = 2.5;
 
+        async function atualizarRankingTela() {
+            const lista = document.getElementById("lista-ranking");
+            lista.innerHTML = "<li style='color:#777; justify-content:center;'>Carregando...</li>";
+            const ranking = await buscarTop10("flappy");
+
+            if (ranking.length > 0) recorde = ranking[0].pontos;
+
+            if (ranking.length === 0) {
+                lista.innerHTML = "<li style='color:#777; justify-content:center;'>Sem recordes ainda</li>";
+                return;
+            }
+            lista.innerHTML = ranking.map((r, i) => `
+                <li>
+                    <span><b>${i + 1}.</b> ${r.nome}</span>
+                    <span><b style="color:#facc15">${r.pontos}</b> <small style="color:#777">(${r.data.slice(0,5)})</small></span>
+                </li>
+            `).join("");
+        }
+
         function iniciarJogo() {
-            passaro = {
-                x: 70,
-                y: canvas.height / 2,
-                raio: 15,
-                velocidade: 0
-            };
+            passaro = { x: 70, y: canvas.height / 2, raio: 15, velocidade: 0 };
             canos = [];
             pontuacao = 0;
             frame = 0;
-            estado = "esperando"; // esperando, jogando, gameover
+            estado = "esperando";
+            atualizarRankingTela();
         }
 
         function gerarCano() {
             const alturaMinima = 50;
-            const alturaMaxima = canvas.height - aberturaCano - alturaMinima - 40; // -40 pelo chão
+            const alturaMaxima = canvas.height - aberturaCano - alturaMinima - 40;
             const alturaTopo = Math.floor(Math.random() * (alturaMaxima - alturaMinima + 1)) + alturaMinima;
 
             canos.push({
@@ -86,22 +165,15 @@
         function atualizar() {
             if (estado === "jogando") {
                 frame++;
-
-                // Física do pássaro
                 passaro.velocidade += gravidade;
                 passaro.y += passaro.velocidade;
 
-                // Gera novos canos a cada 100 frames
-                if (frame % 100 === 0) {
-                    gerarCano();
-                }
+                if (frame % 100 === 0) gerarCano();
 
-                // Move e verifica colisão dos canos
                 for (let i = canos.length - 1; i >= 0; i--) {
                     let c = canos[i];
                     c.x -= velocidadeCano;
 
-                    // Colisão com o cano superior ou inferior
                     if (
                         passaro.x + passaro.raio > c.x &&
                         passaro.x - passaro.raio < c.x + larguraCano &&
@@ -110,22 +182,15 @@
                         finalizarJogo();
                     }
 
-                    // Pontuação ao passar pelo meio do cano
                     if (!c.passou && c.x + larguraCano < passaro.x) {
                         pontuacao++;
                         c.passou = true;
-                        if (pontuacao > recorde) {
-                            recorde = pontuacao;
-                        }
+                        if (pontuacao > recorde) recorde = pontuacao;
                     }
 
-                    // Remove canos que saíram da tela
-                    if (c.x + larguraCano < 0) {
-                        canos.splice(i, 1);
-                    }
+                    if (c.x + larguraCano < 0) canos.splice(i, 1);
                 }
 
-                // Colisão com o chão ou teto
                 if (passaro.y + passaro.raio >= canvas.height - 40 || passaro.y - passaro.raio <= 0) {
                     finalizarJogo();
                 }
@@ -133,11 +198,9 @@
         }
 
         function desenhar() {
-            // Céu
             ctx.fillStyle = "#38bdf8";
             ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-            // Nuvens decorativas simples
             ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
             ctx.beginPath();
             ctx.arc(80, 100, 25, 0, Math.PI * 2);
@@ -147,36 +210,29 @@
             ctx.arc(285, 160, 25, 0, Math.PI * 2);
             ctx.fill();
 
-            // Canos
             for (let c of canos) {
-                // Cano de cima
                 ctx.fillStyle = "#22c55e";
                 ctx.fillRect(c.x, 0, larguraCano, c.topo);
                 ctx.strokeStyle = "#15803d";
                 ctx.lineWidth = 2;
                 ctx.strokeRect(c.x, 0, larguraCano, c.topo);
 
-                // Borda do cano de cima
                 ctx.fillRect(c.x - 3, c.topo - 18, larguraCano + 6, 18);
                 ctx.strokeRect(c.x - 3, c.topo - 18, larguraCano + 6, 18);
 
-                // Cano de baixo
                 ctx.fillStyle = "#22c55e";
                 ctx.fillRect(c.x, c.base, larguraCano, canvas.height - c.base - 40);
                 ctx.strokeRect(c.x, c.base, larguraCano, canvas.height - c.base - 40);
 
-                // Borda do cano de baixo
                 ctx.fillRect(c.x - 3, c.base, larguraCano + 6, 18);
                 ctx.strokeRect(c.x - 3, c.base, larguraCano + 6, 18);
             }
 
-            // Chão
             ctx.fillStyle = "#eab308";
             ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
             ctx.fillStyle = "#84cc16";
             ctx.fillRect(0, canvas.height - 40, canvas.width, 10);
 
-            // Pássaro (corpo)
             ctx.fillStyle = "#facc15";
             ctx.beginPath();
             ctx.arc(passaro.x, passaro.y, passaro.raio, 0, Math.PI * 2);
@@ -185,7 +241,6 @@
             ctx.lineWidth = 2;
             ctx.stroke();
 
-            // Olho do pássaro
             ctx.fillStyle = "#ffffff";
             ctx.beginPath();
             ctx.arc(passaro.x + 6, passaro.y - 4, 5, 0, Math.PI * 2);
@@ -195,7 +250,6 @@
             ctx.arc(passaro.x + 7, passaro.y - 4, 2.5, 0, Math.PI * 2);
             ctx.fill();
 
-            // Bico do pássaro
             ctx.fillStyle = "#f97316";
             ctx.beginPath();
             ctx.moveTo(passaro.x + 12, passaro.y);
@@ -204,7 +258,6 @@
             ctx.closePath();
             ctx.fill();
 
-            // Placar durante o jogo
             if (estado === "jogando") {
                 ctx.fillStyle = "#ffffff";
                 ctx.strokeStyle = "#000000";
@@ -215,7 +268,6 @@
                 ctx.fillText(pontuacao, canvas.width / 2, 60);
             }
 
-            // Tela inicial
             if (estado === "esperando") {
                 ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -228,7 +280,6 @@
                 ctx.fillText("para começar!", canvas.width / 2, canvas.height / 2 - 12);
             }
 
-            // Tela de Game Over
             if (estado === "gameover") {
                 ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
                 ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -241,7 +292,7 @@
                 ctx.fillStyle = "#ffffff";
                 ctx.font = "22px sans-serif";
                 ctx.fillText("Pontuação: " + pontuacao, canvas.width / 2, canvas.height / 2);
-                ctx.fillText("Recorde: " + recorde, canvas.width / 2, canvas.height / 2 + 35);
+                ctx.fillText("Recorde Global: " + recorde, canvas.width / 2, canvas.height / 2 + 35);
 
                 ctx.fillStyle = "#4ade80";
                 ctx.font = "16px sans-serif";
@@ -250,7 +301,10 @@
         }
 
         function finalizarJogo() {
-            estado = "gameover";
+            if (estado !== "gameover") {
+                estado = "gameover";
+                registrarPontuacaoGlobal("flappy", pontuacao, atualizarRankingTela);
+            }
         }
 
         function acaoPulo() {
@@ -271,7 +325,6 @@
             requestAnimationFrame(loop);
         }
 
-        // Controles
         document.addEventListener("keydown", (e) => {
             if (e.code === "Space" || e.key === "ArrowUp") {
                 e.preventDefault();
@@ -279,9 +332,7 @@
             }
         });
 
-        canvas.addEventListener("mousedown", () => {
-            acaoPulo();
-        });
+        canvas.addEventListener("mousedown", () => acaoPulo());
 
         iniciarJogo();
         loop();
