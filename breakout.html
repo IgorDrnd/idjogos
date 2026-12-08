@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Breakout - ID Jogos</title>
+    <style>
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            margin: 0;
+            user-select: none;
+        }
+        .btn-voltar {
+            position: fixed;
+            top: 20px;
+            left: 20px;
+            background-color: #1e293b;
+            color: #f8fafc;
+            text-decoration: none;
+            padding: 10px 16px;
+            border-radius: 8px;
+            border: 2px solid #334155;
+            font-weight: bold;
+            font-size: 14px;
+            transition: all 0.2s;
+            z-index: 1000;
+        }
+        .btn-voltar:hover {
+            border-color: #ec4899;
+            color: #ec4899;
+            transform: translateX(-3px);
+        }
+        h1 {
+            margin: 0 0 10px 0;
+            font-size: 32px;
+            color: #ec4899;
+            letter-spacing: 2px;
+        }
+        .status-bar {
+            display: flex;
+            gap: 25px;
+            font-size: 18px;
+            margin-bottom: 15px;
+            background-color: #1e293b;
+            padding: 8px 24px;
+            border-radius: 8px;
+            border: 2px solid #334155;
+        }
+        .status-bar span b {
+            color: #ec4899;
+        }
+        .area-jogo {
+            display: flex;
+            gap: 25px;
+            align-items: flex-start;
+            flex-wrap: wrap;
+            justify-content: center;
+        }
+        canvas {
+            background-color: #1e293b;
+            border: 3px solid #ec4899;
+            border-radius: 8px;
+            box-shadow: 0 0 25px rgba(236, 72, 153, 0.25);
+            cursor: none;
+        }
+        .ranking-box {
+            background-color: #1e293b;
+            border: 2px solid #334155;
+            border-radius: 8px;
+            padding: 15px;
+            width: 260px;
+        }
+        .ranking-box h3 {
+            margin: 0 0 12px 0;
+            color: #ec4899;
+            text-align: center;
+            font-size: 16px;
+        }
+        .ranking-lista {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            font-size: 13px;
+        }
+        .ranking-lista li {
+            display: flex;
+            justify-content: space-between;
+            padding: 7px 0;
+            border-bottom: 1px solid #334155;
+        }
+        .ranking-lista li:last-child { border-bottom: none; }
+        p {
+            color: #94a3b8;
+            font-size: 14px;
+            margin-top: 15px;
+            text-align: center;
+        }
+        p b { color: #e2e8f0; }
+    </style>
+</head>
+<body>
+
+    <a href="index.html" class="btn-voltar">⬅ Voltar ao Menu</a>
+
+    <h1>🧱 BREAKOUT</h1>
+
+    <div class="status-bar">
+        <span>Pontos: <b id="pontos">0</b></span>
+        <span>Fase: <b id="fase">1</b></span>
+        <span>Vidas: <b id="vidas">❤️❤️❤️</b></span>
+    </div>
+
+    <div class="area-jogo">
+        <canvas id="tela" width="480" height="520"></canvas>
+
+        <div class="ranking-box">
+            <h3>🏆 Top 10 Global</h3>
+            <ul class="ranking-lista" id="lista-ranking"></ul>
+        </div>
+    </div>
+
+    <p>Mova com as <b>Setas ⬅️ ➡️</b> ou com o <b>Mouse</b>. Pressione <b>Espaço</b> ou <b>Clique</b> para lançar a bola.</p>
+
+    <script type="module">
+        import { buscarTop10, registrarPontuacaoGlobal } from './ranking-global.js';
+
+        const canvas = document.getElementById("tela");
+        const ctx = canvas.getContext("2d");
+
+        let pontuacao = 0;
+        let vidas = 3;
+        let fase = 1;
+        let estado = "esperando"; // esperando, jogando, gameover
+
+        // Raquete
+        const raquete = {
+            largura: 85,
+            altura: 12,
+            x: (canvas.width - 85) / 2,
+            y: canvas.height - 28,
+            velocidade: 7
+        };
+
+        // Bola
+        const bola = {
+            raio: 8,
+            x: canvas.width / 2,
+            y: raquete.y - 8,
+            dx: 4,
+            dy: -4,
+            velocidadeBase: 5.5
+        };
+
+        // Blocos
+        const LINHAS_BLOCOS = 5;
+        const COLUNAS_BLOCOS = 7;
+        const BLOCO_LARGURA = 56;
+        const BLOCO_ALTURA = 20;
+        const BLOCO_ESPACO = 8;
+        const OFFSET_TOPO = 50;
+        const OFFSET_ESQUERDA = 20;
+
+        const CORES_LINHAS = ["#ef4444", "#f97316", "#eab308", "#22c55e", "#38bdf8"];
+        const PONTOS_LINHAS = [50, 40, 30, 20, 10];
+
+        let blocos = [];
+        let teclaEsquerda = false;
+        let teclaDireita = false;
+
+        async function atualizarRankingTela() {
+            const lista = document.getElementById("lista-ranking");
+            lista.innerHTML = "<li style='color:#64748b; justify-content:center;'>Carregando...</li>";
+            const ranking = await buscarTop10("breakout");
+
+            if (ranking.length === 0) {
+                lista.innerHTML = "<li style='color:#64748b; justify-content:center;'>Sem recordes ainda</li>";
+                return;
+            }
+
+            lista.innerHTML = ranking.map((r, i) => `
+                <li>
+                    <span><b>${i + 1}.</b> ${r.nome}</span>
+                    <span><b style="color:#ec4899">${r.pontos}</b> <small style="color:#64748b">(${r.data.slice(0,5)})</small></span>
+                </li>
+            `).join("");
+        }
+
+        function criarBlocos() {
+            blocos = [];
+            for (let c = 0; c < COLUNAS_BLOCOS; c++) {
+                blocos[c] = [];
+                for (let l = 0; l < LINHAS_BLOCOS; l++) {
+                    blocos[c][l] = {
+                        x: 0,
+                        y: 0,
+                        ativo: true,
+                        cor: CORES_LINHAS[l],
+                        pontos: PONTOS_LINHAS[l] * fase
+                    };
+                }
+            }
+        }
+
+        function atualizarHUD() {
+            document.getElementById("pontos").innerText = pontuacao;
+            document.getElementById("fase").innerText = fase;
+            document.getElementById("vidas").innerText = vidas > 0 ? "❤️".repeat(vidas) : "💀";
+        }
+
+        function posicionarBolaNaRaquete() {
+            bola.x = raquete.x + raquete.largura / 2;
+            bola.y = raquete.y - bola.raio;
+        }
+
+        function iniciarJogo() {
+            pontuacao = 0;
+            vidas = 3;
+            fase = 1;
+            bola.velocidadeBase = 5.5;
+            raquete.x = (canvas.width - raquete.largura) / 2;
+            estado = "esperando";
+            criarBlocos();
+            posicionarBolaNaRaquete();
+            atualizarHUD();
+            atualizarRankingTela();
+        }
+
+        function lancarBola() {
+            if (estado === "esperando") {
+                estado = "jogando";
+                const angulo = (Math.random() * 0.8 - 0.4); // leve inclinação aleatória
+                bola.dx = bola.velocidadeBase * Math.sin(angulo);
+                bola.dy = -bola.velocidadeBase * Math.cos(angulo);
+            } else if (estado === "gameover") {
+                iniciarJogo();
+            }
+        }
+
+        function detectarColisaoBlocos() {
+            let blocosRestantes = 0;
+
+            for (let c = 0; c < COLUNAS_BLOCOS; c++) {
+                for (let l = 0; l < LINHAS_BLOCOS; l++) {
+                    const b = blocos[c][l];
+                    if (b.ativo) {
+                        blocosRestantes++;
+                        if (
+                            bola.x + bola.raio > b.x &&
+                            bola.x - bola.raio < b.x + BLOCO_LARGURA &&
+                            bola.y + bola.raio > b.y &&
+                            bola.y - bola.raio < b.y + BLOCO_ALTURA
+                        ) {
+                            bola.dy = -bola.dy;
+                            b.ativo = false;
+                            blocosRestantes--;
+                            pontuacao += b.pontos;
+                            atualizarHUD();
+                        }
+                    }
+                }
+            }
+
+            if (blocosRestantes === 0) {
+                fase++;
+                pontuacao += 200 * fase;
+                bola.velocidadeBase = Math.min(9.5, bola.velocidadeBase + 0.6);
+                estado = "esperando";
+                criarBlocos();
+                posicionarBolaNaRaquete();
+                atualizarHUD();
+            }
+        }
+
+        function atualizar() {
+            // Movimento da raquete pelo teclado
+            if (teclaDireita && raquete.x < canvas.width - raquete.largura) {
+                raquete.x += raquete.velocidade;
+            } else if (teclaEsquerda && raquete.x > 0) {
+                raquete.x -= raquete.velocidade;
+            }
+
+            if (estado === "esperando") {
+                posicionarBolaNaRaquete();
+                return;
+            }
+
+            if (estado !== "jogando") return;
+
+            bola.x += bola.dx;
+            bola.y += bola.dy;
+
+            // Colisão com paredes laterais
+            if (bola.x + bola.raio > canvas.width || bola.x - bola.raio < 0) {
+                bola.dx = -bola.dx;
+            }
+
+            // Colisão com teto
+            if (bola.y - bola.raio < 0) {
+                bola.dy = -bola.dy;
+            }
+
+            // Colisão com a raquete
+            if (
+                bola.dy > 0 &&
+                bola.y + bola.raio >= raquete.y &&
+                bola.y - bola.raio <= raquete.y + raquete.altura &&
+                bola.x >= raquete.x &&
+                bola.x <= raquete.x + raquete.largura
+            ) {
+                // Calcula ângulo conforme o ponto de impacto na raquete
+                const pontoImpacto = (bola.x - (raquete.x + raquete.largura / 2)) / (raquete.largura / 2);
+                const anguloMax = Math.PI / 3; // 60 graus
+                const angulo = pontoImpacto * anguloMax;
+
+                bola.dx = bola.velocidadeBase * Math.sin(angulo);
+                bola.dy = -bola.velocidadeBase * Math.cos(angulo);
+            }
+
+            // Caiu abaixo da raquete
+            if (bola.y - bola.raio > canvas.height) {
+                vidas--;
+                atualizarHUD();
+
+                if (vidas <= 0) {
+                    estado = "gameover";
+                    registrarPontuacaoGlobal("breakout", pontuacao, atualizarRankingTela);
+                } else {
+                    estado = "esperando";
+                    posicionarBolaNaRaquete();
+                }
+            }
+
+            detectarColisaoBlocos();
+        }
+
+        function desenhar() {
+            ctx.fillStyle = "#1e293b";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Desenhar blocos
+            for (let c = 0; c < COLUNAS_BLOCOS; c++) {
+                for (let l = 0; l < LINHAS_BLOCOS; l++) {
+                    const b = blocos[c][l];
+                    if (b.ativo) {
+                        const blocoX = c * (BLOCO_LARGURA + BLOCO_ESPACO) + OFFSET_ESQUERDA;
+                        const blocoY = l * (BLOCO_ALTURA + BLOCO_ESPACO) + OFFSET_TOPO;
+                        b.x = blocoX;
+                        b.y = blocoY;
+
+                        ctx.fillStyle = b.cor;
+                        ctx.beginPath();
+                        ctx.roundRect(blocoX, blocoY, BLOCO_LARGURA, BLOCO_ALTURA, 4);
+                        ctx.fill();
+
+                        // Brilho superior no bloco
+                        ctx.fillStyle = "rgba(255, 255, 255, 0.25)";
+                        ctx.fillRect(blocoX + 2, blocoY + 2, BLOCO_LARGURA - 4, 4);
+                    }
+                }
+            }
+
+            // Desenhar raquete
+            ctx.fillStyle = "#ec4899";
+            ctx.beginPath();
+            ctx.roundRect(raquete.x, raquete.y, raquete.largura, raquete.altura, 6);
+            ctx.fill();
+
+            // Desenhar bola
+            ctx.fillStyle = "#f8fafc";
+            ctx.beginPath();
+            ctx.arc(bola.x, bola.y, bola.raio, 0, Math.PI * 2);
+            ctx.fill();
+
+            if (estado === "esperando") {
+                ctx.fillStyle = "rgba(15, 23, 42, 0.5)";
+                ctx.fillRect(0, canvas.height / 2 - 30, canvas.width, 60);
+
+                ctx.fillStyle = "#f8fafc";
+                ctx.font = "bold 18px sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText(`FASE ${fase} — Clique ou aperte Espaço para lançar`, canvas.width / 2, canvas.height / 2 + 6);
+            }
+
+            if (estado === "gameover") {
+                ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = "#ef4444";
+                ctx.font = "bold 36px sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText("FIM DE JOGO", canvas.width / 2, canvas.height / 2 - 30);
+
+                ctx.fillStyle = "#f8fafc";
+                ctx.font = "20px sans-serif";
+                ctx.fillText(`Pontuação Final: ${pontuacao}`, canvas.width / 2, canvas.height / 2 + 10);
+
+                ctx.fillStyle = "#4ade80";
+                ctx.font = "16px sans-serif";
+                ctx.fillText("Clique ou aperte Espaço para jogar novamente", canvas.width / 2, canvas.height / 2 + 50);
+            }
+        }
+
+        function loop() {
+            atualizar();
+            desenhar();
+            requestAnimationFrame(loop);
+        }
+
+        // Controles de Teclado
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") teclaDireita = true;
+            else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") teclaEsquerda = true;
+            else if (e.code === "Space") {
+                e.preventDefault();
+                lancarBola();
+            }
+        });
+
+        document.addEventListener("keyup", (e) => {
+            if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") teclaDireita = false;
+            else if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") teclaEsquerda = false;
+        });
+
+        // Controle com o Mouse
+        canvas.addEventListener("mousemove", (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const mouseX = e.clientX - rect.left;
+            raquete.x = Math.max(0, Math.min(canvas.width - raquete.largura, mouseX - raquete.largura / 2));
+        });
+
+        canvas.addEventListener("mousedown", () => lancarBola());
+
+        // Controle por toque no celular
+        canvas.addEventListener("touchmove", (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const touchX = e.touches[0].clientX - rect.left;
+            raquete.x = Math.max(0, Math.min(canvas.width - raquete.largura, touchX - raquete.largura / 2));
+        }, { passive: false });
+
+        canvas.addEventListener("touchstart", () => lancarBola(), { passive: true });
+
+        iniciarJogo();
+        loop();
+    </script>
+</body>
+</html>
