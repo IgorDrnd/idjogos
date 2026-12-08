@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Flappy Bird</title>
+    <style>
+        body {
+            background-color: #121212;
+            color: #ffffff;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            user-select: none;
+        }
+        h1 {
+            margin: 0 0 10px 0;
+            font-size: 28px;
+            color: #facc15;
+        }
+        canvas {
+            background-color: #38bdf8;
+            border: 3px solid #facc15;
+            border-radius: 6px;
+            box-shadow: 0 0 20px rgba(250, 204, 21, 0.2);
+            cursor: pointer;
+        }
+        p {
+            color: #a1a1aa;
+            font-size: 14px;
+            margin-top: 15px;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>🐦 Flappy Bird</h1>
+    <canvas id="tela" width="360" height="540"></canvas>
+    <p>Pressione <b>Espaço</b>, <b>Seta para Cima</b> ou <b>Clique na tela</b> para voar.</p>
+
+    <script>
+        const canvas = document.getElementById("tela");
+        const ctx = canvas.getContext("2d");
+
+        // Variáveis do jogo
+        let passaro, canos, pontuacao, recorde, estado, frame;
+        recorde = 0;
+
+        // Configurações físicas
+        const gravidade = 0.45;
+        const pulo = -7.5;
+        const larguraCano = 55;
+        const aberturaCano = 135;
+        const velocidadeCano = 2.5;
+
+        function iniciarJogo() {
+            passaro = {
+                x: 70,
+                y: canvas.height / 2,
+                raio: 15,
+                velocidade: 0
+            };
+            canos = [];
+            pontuacao = 0;
+            frame = 0;
+            estado = "esperando"; // esperando, jogando, gameover
+        }
+
+        function gerarCano() {
+            const alturaMinima = 50;
+            const alturaMaxima = canvas.height - aberturaCano - alturaMinima - 40; // -40 pelo chão
+            const alturaTopo = Math.floor(Math.random() * (alturaMaxima - alturaMinima + 1)) + alturaMinima;
+
+            canos.push({
+                x: canvas.width,
+                topo: alturaTopo,
+                base: alturaTopo + aberturaCano,
+                passou: false
+            });
+        }
+
+        function atualizar() {
+            if (estado === "jogando") {
+                frame++;
+
+                // Física do pássaro
+                passaro.velocidade += gravidade;
+                passaro.y += passaro.velocidade;
+
+                // Gera novos canos a cada 100 frames
+                if (frame % 100 === 0) {
+                    gerarCano();
+                }
+
+                // Move e verifica colisão dos canos
+                for (let i = canos.length - 1; i >= 0; i--) {
+                    let c = canos[i];
+                    c.x -= velocidadeCano;
+
+                    // Colisão com o cano superior ou inferior
+                    if (
+                        passaro.x + passaro.raio > c.x &&
+                        passaro.x - passaro.raio < c.x + larguraCano &&
+                        (passaro.y - passaro.raio < c.topo || passaro.y + passaro.raio > c.base)
+                    ) {
+                        finalizarJogo();
+                    }
+
+                    // Pontuação ao passar pelo meio do cano
+                    if (!c.passou && c.x + larguraCano < passaro.x) {
+                        pontuacao++;
+                        c.passou = true;
+                        if (pontuacao > recorde) {
+                            recorde = pontuacao;
+                        }
+                    }
+
+                    // Remove canos que saíram da tela
+                    if (c.x + larguraCano < 0) {
+                        canos.splice(i, 1);
+                    }
+                }
+
+                // Colisão com o chão ou teto
+                if (passaro.y + passaro.raio >= canvas.height - 40 || passaro.y - passaro.raio <= 0) {
+                    finalizarJogo();
+                }
+            }
+        }
+
+        function desenhar() {
+            // Céu
+            ctx.fillStyle = "#38bdf8";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Nuvens decorativas simples
+            ctx.fillStyle = "rgba(255, 255, 255, 0.6)";
+            ctx.beginPath();
+            ctx.arc(80, 100, 25, 0, Math.PI * 2);
+            ctx.arc(105, 100, 30, 0, Math.PI * 2);
+            ctx.arc(130, 100, 25, 0, Math.PI * 2);
+            ctx.arc(260, 160, 20, 0, Math.PI * 2);
+            ctx.arc(285, 160, 25, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Canos
+            for (let c of canos) {
+                // Cano de cima
+                ctx.fillStyle = "#22c55e";
+                ctx.fillRect(c.x, 0, larguraCano, c.topo);
+                ctx.strokeStyle = "#15803d";
+                ctx.lineWidth = 2;
+                ctx.strokeRect(c.x, 0, larguraCano, c.topo);
+
+                // Borda do cano de cima
+                ctx.fillRect(c.x - 3, c.topo - 18, larguraCano + 6, 18);
+                ctx.strokeRect(c.x - 3, c.topo - 18, larguraCano + 6, 18);
+
+                // Cano de baixo
+                ctx.fillStyle = "#22c55e";
+                ctx.fillRect(c.x, c.base, larguraCano, canvas.height - c.base - 40);
+                ctx.strokeRect(c.x, c.base, larguraCano, canvas.height - c.base - 40);
+
+                // Borda do cano de baixo
+                ctx.fillRect(c.x - 3, c.base, larguraCano + 6, 18);
+                ctx.strokeRect(c.x - 3, c.base, larguraCano + 6, 18);
+            }
+
+            // Chão
+            ctx.fillStyle = "#eab308";
+            ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+            ctx.fillStyle = "#84cc16";
+            ctx.fillRect(0, canvas.height - 40, canvas.width, 10);
+
+            // Pássaro (corpo)
+            ctx.fillStyle = "#facc15";
+            ctx.beginPath();
+            ctx.arc(passaro.x, passaro.y, passaro.raio, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.strokeStyle = "#854d0e";
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Olho do pássaro
+            ctx.fillStyle = "#ffffff";
+            ctx.beginPath();
+            ctx.arc(passaro.x + 6, passaro.y - 4, 5, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.fillStyle = "#000000";
+            ctx.beginPath();
+            ctx.arc(passaro.x + 7, passaro.y - 4, 2.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Bico do pássaro
+            ctx.fillStyle = "#f97316";
+            ctx.beginPath();
+            ctx.moveTo(passaro.x + 12, passaro.y);
+            ctx.lineTo(passaro.x + 22, passaro.y + 4);
+            ctx.lineTo(passaro.x + 12, passaro.y + 8);
+            ctx.closePath();
+            ctx.fill();
+
+            // Placar durante o jogo
+            if (estado === "jogando") {
+                ctx.fillStyle = "#ffffff";
+                ctx.strokeStyle = "#000000";
+                ctx.lineWidth = 3;
+                ctx.font = "bold 40px sans-serif";
+                ctx.textAlign = "center";
+                ctx.strokeText(pontuacao, canvas.width / 2, 60);
+                ctx.fillText(pontuacao, canvas.width / 2, 60);
+            }
+
+            // Tela inicial
+            if (estado === "esperando") {
+                ctx.fillStyle = "rgba(0, 0, 0, 0.4)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "bold 24px sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText("Clique ou aperte Espaço", canvas.width / 2, canvas.height / 2 - 40);
+                ctx.font = "18px sans-serif";
+                ctx.fillText("para começar!", canvas.width / 2, canvas.height / 2 - 12);
+            }
+
+            // Tela de Game Over
+            if (estado === "gameover") {
+                ctx.fillStyle = "rgba(0, 0, 0, 0.65)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = "#facc15";
+                ctx.font = "bold 36px sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText("FIM DE JOGO", canvas.width / 2, canvas.height / 2 - 50);
+
+                ctx.fillStyle = "#ffffff";
+                ctx.font = "22px sans-serif";
+                ctx.fillText("Pontuação: " + pontuacao, canvas.width / 2, canvas.height / 2);
+                ctx.fillText("Recorde: " + recorde, canvas.width / 2, canvas.height / 2 + 35);
+
+                ctx.fillStyle = "#4ade80";
+                ctx.font = "16px sans-serif";
+                ctx.fillText("Clique ou aperte Espaço para reiniciar", canvas.width / 2, canvas.height / 2 + 85);
+            }
+        }
+
+        function finalizarJogo() {
+            estado = "gameover";
+        }
+
+        function acaoPulo() {
+            if (estado === "esperando") {
+                estado = "jogando";
+                passaro.velocidade = pulo;
+                gerarCano();
+            } else if (estado === "jogando") {
+                passaro.velocidade = pulo;
+            } else if (estado === "gameover") {
+                iniciarJogo();
+            }
+        }
+
+        function loop() {
+            atualizar();
+            desenhar();
+            requestAnimationFrame(loop);
+        }
+
+        // Controles
+        document.addEventListener("keydown", (e) => {
+            if (e.code === "Space" || e.key === "ArrowUp") {
+                e.preventDefault();
+                acaoPulo();
+            }
+        });
+
+        canvas.addEventListener("mousedown", () => {
+            acaoPulo();
+        });
+
+        iniciarJogo();
+        loop();
+    </script>
+</body>
+</html>

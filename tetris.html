@@ -1,0 +1,525 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tetris Pro</title>
+    <style>
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100vh;
+            margin: 0;
+            user-select: none;
+        }
+        h1 {
+            margin: 0 0 15px 0;
+            font-size: 32px;
+            letter-spacing: 4px;
+            color: #38bdf8;
+            text-shadow: 0 0 15px rgba(56, 189, 248, 0.4);
+        }
+        .jogo-container {
+            display: flex;
+            gap: 25px;
+            align-items: flex-start;
+        }
+        canvas#tetris {
+            background-color: #1e293b;
+            border: 3px solid #38bdf8;
+            border-radius: 6px;
+            box-shadow: 0 0 25px rgba(56, 189, 248, 0.25);
+        }
+        .painel-lateral {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            width: 160px;
+        }
+        .caixa {
+            background-color: #1e293b;
+            border: 2px solid #334155;
+            border-radius: 6px;
+            padding: 12px;
+            text-align: center;
+        }
+        .caixa h3 {
+            margin: 0 0 8px 0;
+            font-size: 13px;
+            text-transform: uppercase;
+            color: #94a3b8;
+            letter-spacing: 1px;
+        }
+        .valor {
+            font-size: 24px;
+            font-weight: bold;
+            color: #f8fafc;
+        }
+        canvas#proxima {
+            background-color: #0f172a;
+            border-radius: 4px;
+            margin-top: 5px;
+        }
+        .controles {
+            margin-top: 18px;
+            color: #94a3b8;
+            font-size: 13px;
+            text-align: center;
+            line-height: 1.6;
+        }
+        .controles b {
+            color: #e2e8f0;
+        }
+    </style>
+</head>
+<body>
+
+    <h1>TETRIS</h1>
+
+    <div class="jogo-container">
+        <canvas id="tetris" width="300" height="600"></canvas>
+
+        <div class="painel-lateral">
+            <div class="caixa">
+                <h3>Próxima</h3>
+                <canvas id="proxima" width="120" height="120"></canvas>
+            </div>
+            <div class="caixa">
+                <h3>Pontuação</h3>
+                <div class="valor" id="pontos">0</div>
+            </div>
+            <div class="caixa">
+                <h3>Nível</h3>
+                <div class="valor" id="nivel">1</div>
+            </div>
+            <div class="caixa">
+                <h3>Linhas</h3>
+                <div class="valor" id="linhas">0</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="controles">
+        <b>⬅️ ➡️</b> Mover &nbsp;|&nbsp; <b>⬆️</b> Girar &nbsp;|&nbsp; <b>⬇️</b> Descer rápido &nbsp;|&nbsp; <b>Espaço</b> Queda instantânea &nbsp;|&nbsp; <b>P</b> Pausar
+    </div>
+
+    <script>
+        const canvas = document.getElementById("tetris");
+        const ctx = canvas.getContext("2d");
+
+        const proxCanvas = document.getElementById("proxima");
+        const proxCtx = proxCanvas.getContext("2d");
+
+        const COLUNAS = 10;
+        const LINHAS = 20;
+        const TAMANHO = 30; // 300x600
+
+        // Cores das 7 peças clássicas
+        const CORES = [
+            null,
+            "#06b6d4", // I - Ciano
+            "#3b82f6", // J - Azul
+            "#f97316", // L - Laranja
+            "#eab308", // O - Amarelo
+            "#22c55e", // S - Verde
+            "#a855f7", // T - Roxo
+            "#ef4444"  // Z - Vermelho
+        ];
+
+        // Matrizes das peças
+        const PECAS = {
+            'I': [
+                [0, 1, 0, 0],
+                [0, 1, 0, 0],
+                [0, 1, 0, 0],
+                [0, 1, 0, 0]
+            ],
+            'J': [
+                [0, 2, 0],
+                [0, 2, 0],
+                [2, 2, 0]
+            ],
+            'L': [
+                [0, 3, 0],
+                [0, 3, 0],
+                [0, 3, 3]
+            ],
+            'O': [
+                [4, 4],
+                [4, 4]
+            ],
+            'S': [
+                [0, 5, 5],
+                [5, 5, 0],
+                [0, 0, 0]
+            ],
+            'T': [
+                [0, 6, 0],
+                [6, 6, 6],
+                [0, 0, 0]
+            ],
+            'Z': [
+                [7, 7, 0],
+                [0, 7, 7],
+                [0, 0, 0]
+            ]
+        };
+
+        let tabuleiro = criarTabuleiro();
+        let pontos = 0;
+        let linhas = 0;
+        let nivel = 1;
+        let gameOver = false;
+        let pausado = false;
+
+        let jogador = {
+            pos: { x: 0, y: 0 },
+            matriz: null,
+            proxima: null
+        };
+
+        let contadorQueda = 0;
+        let intervaloQueda = 1000;
+        let ultimoTempo = 0;
+
+        function criarTabuleiro() {
+            return Array.from({ length: LINHAS }, () => Array(COLUNAS).fill(0));
+        }
+
+        function pecaAleatoria() {
+            const tipos = 'IJLOSTZ';
+            const tipo = tipos[Math.floor(Math.random() * tipos.length)];
+            return PECAS[tipo].map(linha => [...linha]);
+        }
+
+        function resetarJogador() {
+            if (!jogador.proxima) {
+                jogador.proxima = pecaAleatoria();
+            }
+            jogador.matriz = jogador.proxima;
+            jogador.proxima = pecaAleatoria();
+            jogador.pos.y = 0;
+            jogador.pos.x = Math.floor(COLUNAS / 2) - Math.floor(jogador.matriz[0].length / 2);
+
+            desenharProxima();
+
+            if (colidiu(tabuleiro, jogador.matriz, jogador.pos)) {
+                gameOver = true;
+            }
+        }
+
+        function colidiu(tab, matriz, pos) {
+            for (let y = 0; y < matriz.length; y++) {
+                for (let x = 0; x < matriz[y].length; x++) {
+                    if (matriz[y][x] !== 0) {
+                        const novoY = y + pos.y;
+                        const novoX = x + pos.x;
+                        if (
+                            novoX < 0 ||
+                            novoX >= COLUNAS ||
+                            novoY >= LINHAS ||
+                            (novoY >= 0 && tab[novoY][novoX] !== 0)
+                        ) {
+                            return true;
+                        }
+                    }
+                }
+            }
+            return false;
+        }
+
+        function fixarPeca() {
+            jogador.matriz.forEach((linha, y) => {
+                linha.forEach((valor, x) => {
+                    if (valor !== 0 && y + jogador.pos.y >= 0) {
+                        tabuleiro[y + jogador.pos.y][x + jogador.pos.x] = valor;
+                    }
+                });
+            });
+        }
+
+        function limparLinhas() {
+            let linhasApagadas = 0;
+
+            outer: for (let y = LINHAS - 1; y >= 0; y--) {
+                for (let x = 0; x < COLUNAS; x++) {
+                    if (tabuleiro[y][x] === 0) {
+                        continue outer;
+                    }
+                }
+                const linhaRemovida = tabuleiro.splice(y, 1)[0].fill(0);
+                tabuleiro.unshift(linhaRemovida);
+                y++;
+                linhasApagadas++;
+            }
+
+            if (linhasApagadas > 0) {
+                // Pontuação clássica multiplicada pelo nível
+                const tabelaPontos = [0, 100, 300, 500, 800];
+                pontos += tabelaPontos[linhasApagadas] * nivel;
+                linhas += linhasApagadas;
+
+                // Sobe de nível a cada 10 linhas
+                nivel = Math.floor(linhas / 10) + 1;
+                intervaloQueda = Math.max(100, 1000 - (nivel - 1) * 90);
+
+                atualizarPlacar();
+            }
+        }
+
+        function atualizarPlacar() {
+            document.getElementById("pontos").innerText = pontos;
+            document.getElementById("nivel").innerText = nivel;
+            document.getElementById("linhas").innerText = linhas;
+        }
+
+        function rotacionarMatriz(matriz) {
+            const N = matriz.length;
+            const resultado = Array.from({ length: N }, () => Array(N).fill(0));
+            for (let y = 0; y < N; y++) {
+                for (let x = 0; x < N; x++) {
+                    resultado[x][N - 1 - y] = matriz[y][x];
+                }
+            }
+            return resultado;
+        }
+
+        function girarJogador() {
+            const posOriginal = jogador.pos.x;
+            const matrizOriginal = jogador.matriz;
+            jogador.matriz = rotacionarMatriz(jogador.matriz);
+
+            // Wall kick: empurra a peça para dentro se girar encostada na parede
+            let deslocamento = 1;
+            while (colidiu(tabuleiro, jogador.matriz, jogador.pos)) {
+                jogador.pos.x += deslocamento;
+                deslocamento = -(deslocamento + (deslocamento > 0 ? 1 : -1));
+                if (Math.abs(deslocamento) > jogador.matriz[0].length) {
+                    jogador.matriz = matrizOriginal;
+                    jogador.pos.x = posOriginal;
+                    return;
+                }
+            }
+        }
+
+        function moverJogador(dir) {
+            jogador.pos.x += dir;
+            if (colidiu(tabuleiro, jogador.matriz, jogador.pos)) {
+                jogador.pos.x -= dir;
+            }
+        }
+
+        function descerJogador() {
+            jogador.pos.y++;
+            if (colidiu(tabuleiro, jogador.matriz, jogador.pos)) {
+                jogador.pos.y--;
+                fixarPeca();
+                limparLinhas();
+                resetarJogador();
+            }
+            contadorQueda = 0;
+        }
+
+        function hardDrop() {
+            while (!colidiu(tabuleiro, jogador.matriz, { x: jogador.pos.x, y: jogador.pos.y + 1 })) {
+                jogador.pos.y++;
+                pontos += 2; // Bônus por queda rápida
+            }
+            atualizarPlacar();
+            descerJogador();
+        }
+
+        function calcularSombra() {
+            let sombraY = jogador.pos.y;
+            while (!colidiu(tabuleiro, jogador.matriz, { x: jogador.pos.x, y: sombraY + 1 })) {
+                sombraY++;
+            }
+            return sombraY;
+        }
+
+        function desenharBloco(contexto, x, y, cor, tamanho, fantasma = false) {
+            if (fantasma) {
+                contexto.strokeStyle = cor;
+                contexto.lineWidth = 2;
+                contexto.strokeRect(x * tamanho + 2, y * tamanho + 2, tamanho - 4, tamanho - 4);
+                contexto.fillStyle = cor + "22"; // Transparência
+                contexto.fillRect(x * tamanho + 2, y * tamanho + 2, tamanho - 4, tamanho - 4);
+            } else {
+                contexto.fillStyle = cor;
+                contexto.fillRect(x * tamanho, y * tamanho, tamanho, tamanho);
+
+                // Efeito de brilho/borda 3D no bloco
+                contexto.fillStyle = "rgba(255, 255, 255, 0.25)";
+                contexto.fillRect(x * tamanho, y * tamanho, tamanho, 4);
+                contexto.fillRect(x * tamanho, y * tamanho, 4, tamanho);
+
+                contexto.strokeStyle = "#0f172a";
+                contexto.lineWidth = 1.5;
+                contexto.strokeRect(x * tamanho, y * tamanho, tamanho, tamanho);
+            }
+        }
+
+        function desenharGrade() {
+            ctx.strokeStyle = "rgba(148, 163, 184, 0.08)";
+            ctx.lineWidth = 1;
+            for (let x = 0; x <= COLUNAS; x++) {
+                ctx.beginPath();
+                ctx.moveTo(x * TAMANHO, 0);
+                ctx.lineTo(x * TAMANHO, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y <= LINHAS; y++) {
+                ctx.beginPath();
+                ctx.moveTo(0, y * TAMANHO);
+                ctx.lineTo(canvas.width, y * TAMANHO);
+                ctx.stroke();
+            }
+        }
+
+        function desenharProxima() {
+            proxCtx.fillStyle = "#0f172a";
+            proxCtx.fillRect(0, 0, proxCanvas.width, proxCanvas.height);
+
+            const matriz = jogador.proxima;
+            const tam = 24;
+            const offsetX = (proxCanvas.width - matriz[0].length * tam) / 2 / tam;
+            const offsetY = (proxCanvas.height - matriz.length * tam) / 2 / tam;
+
+            matriz.forEach((linha, y) => {
+                linha.forEach((valor, x) => {
+                    if (valor !== 0) {
+                        desenharBloco(proxCtx, x + offsetX, y + offsetY, CORES[valor], tam);
+                    }
+                });
+            });
+        }
+
+        function desenhar() {
+            ctx.fillStyle = "#1e293b";
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            desenharGrade();
+
+            // Desenha peças já fixadas
+            tabuleiro.forEach((linha, y) => {
+                linha.forEach((valor, x) => {
+                    if (valor !== 0) {
+                        desenharBloco(ctx, x, y, CORES[valor], TAMANHO);
+                    }
+                });
+            });
+
+            if (!gameOver) {
+                // Desenha a sombra de queda (Ghost Piece)
+                const sombraY = calcularSombra();
+                jogador.matriz.forEach((linha, y) => {
+                    linha.forEach((valor, x) => {
+                        if (valor !== 0) {
+                            desenharBloco(ctx, x + jogador.pos.x, y + sombraY, CORES[valor], TAMANHO, true);
+                        }
+                    });
+                });
+
+                // Desenha a peça atual
+                jogador.matriz.forEach((linha, y) => {
+                    linha.forEach((valor, x) => {
+                        if (valor !== 0) {
+                            desenharBloco(ctx, x + jogador.pos.x, y + jogador.pos.y, CORES[valor], TAMANHO);
+                        }
+                    });
+                });
+            }
+
+            // Tela de Pausa
+            if (pausado && !gameOver) {
+                ctx.fillStyle = "rgba(15, 23, 42, 0.8)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                ctx.fillStyle = "#38bdf8";
+                ctx.font = "bold 32px sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText("PAUSADO", canvas.width / 2, canvas.height / 2);
+            }
+
+            // Tela de Game Over
+            if (gameOver) {
+                ctx.fillStyle = "rgba(15, 23, 42, 0.85)";
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                ctx.fillStyle = "#ef4444";
+                ctx.font = "bold 34px sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText("FIM DE JOGO", canvas.width / 2, canvas.height / 2 - 20);
+
+                ctx.fillStyle = "#f8fafc";
+                ctx.font = "16px sans-serif";
+                ctx.fillText("Pressione ENTER para reiniciar", canvas.width / 2, canvas.height / 2 + 25);
+            }
+        }
+
+        function atualizar(tempo = 0) {
+            const deltaTempo = tempo - ultimoTempo;
+            ultimoTempo = tempo;
+
+            if (!gameOver && !pausado) {
+                contadorQueda += deltaTempo;
+                if (contadorQueda > intervaloQueda) {
+                    descerJogador();
+                }
+            }
+
+            desenhar();
+            requestAnimationFrame(atualizar);
+        }
+
+        function reiniciarJogo() {
+            tabuleiro = criarTabuleiro();
+            pontos = 0;
+            linhas = 0;
+            nivel = 1;
+            intervaloQueda = 1000;
+            gameOver = false;
+            pausado = false;
+            jogador.proxima = null;
+            atualizarPlacar();
+            resetarJogador();
+        }
+
+        document.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" && gameOver) {
+                reiniciarJogo();
+                return;
+            }
+
+            if (e.key === "p" || e.key === "P") {
+                if (!gameOver) pausado = !pausado;
+                return;
+            }
+
+            if (gameOver || pausado) return;
+
+            if (e.key === "ArrowLeft") {
+                moverJogador(-1);
+            } else if (e.key === "ArrowRight") {
+                moverJogador(1);
+            } else if (e.key === "ArrowDown") {
+                descerJogador();
+                pontos += 1;
+                atualizarPlacar();
+            } else if (e.key === "ArrowUp") {
+                girarJogador();
+            } else if (e.code === "Space") {
+                e.preventDefault();
+                hardDrop();
+            }
+        });
+
+        resetarJogador();
+        atualizar();
+    </script>
+</body>
+</html>

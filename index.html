@@ -1,0 +1,141 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meu Arcade - Jogos Clássicos</title>
+    <style>
+        body {
+            background-color: #0f172a;
+            color: #f8fafc;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 40px 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+            box-sizing: border-box;
+        }
+        header {
+            text-align: center;
+            margin-bottom: 50px;
+        }
+        h1 {
+            font-size: 42px;
+            margin: 0 0 10px 0;
+            background: linear-gradient(90deg, #38bdf8, #4ade80, #facc15);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            letter-spacing: 2px;
+        }
+        p.subtitulo {
+            color: #94a3b8;
+            font-size: 18px;
+            margin: 0;
+        }
+        .grade-jogos {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 25px;
+            width: 100%;
+            max-width: 900px;
+        }
+        .card {
+            background-color: #1e293b;
+            border: 2px solid #334155;
+            border-radius: 12px;
+            padding: 25px;
+            text-align: center;
+            text-decoration: none;
+            color: inherit;
+            transition: transform 0.2s, border-color 0.2s, box-shadow 0.2s;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+        .card:hover {
+            transform: translateY(-6px);
+            border-color: #38bdf8;
+            box-shadow: 0 10px 25px rgba(56, 189, 248, 0.2);
+        }
+        .icone {
+            font-size: 54px;
+            margin-bottom: 15px;
+        }
+        .card h2 {
+            margin: 0 0 10px 0;
+            font-size: 24px;
+            color: #f8fafc;
+        }
+        .card p {
+            color: #94a3b8;
+            font-size: 14px;
+            line-height: 1.5;
+            margin: 0 0 20px 0;
+        }
+        .botao {
+            background-color: #38bdf8;
+            color: #0f172a;
+            font-weight: bold;
+            padding: 10px 20px;
+            border-radius: 6px;
+            display: inline-block;
+            transition: background-color 0.2s;
+        }
+        .card:hover .botao {
+            background-color: #7dd3fc;
+        }
+        footer {
+            margin-top: auto;
+            padding-top: 50px;
+            color: #64748b;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🕹️ MEU ARCADE</h1>
+        <p class="subtitulo">Escolha um jogo abaixo e divirta-se diretamente no navegador</p>
+    </header>
+
+    <main class="grade-jogos">
+        <!-- Card Snake -->
+        <a href="snake.html" class="card">
+            <div>
+                <div class="icone">🐍</div>
+                <h2>Snake Game</h2>
+                <p>O clássico jogo da cobrinha. Colete as frutas para crescer sem bater nas paredes ou em si mesmo.</p>
+            </div>
+            <span class="botao">Jogar Agora</span>
+        </a>
+
+        <!-- Card Flappy Bird -->
+        <a href="flappy.html" class="card">
+            <div>
+                <div class="icone">🐦</div>
+                <h2>Flappy Bird</h2>
+                <p>Desvie dos canos controlando a altura do voo e tente bater seu próprio recorde.</p>
+            </div>
+            <span class="botao">Jogar Agora</span>
+        </a>
+
+        <!-- Card Tetris -->
+        <a href="tetris.html" class="card">
+            <div>
+                <div class="icone">🧱</div>
+                <h2>Tetris Pro</h2>
+                <p>Encaixe as peças, complete linhas e sobreviva conforme a velocidade aumenta.</p>
+            </div>
+            <span class="botao">Jogar Agora</span>
+        </a>
+    </main>
+
+    <footer>
+        Desenvolvido em HTML5, CSS e JavaScript
+    </footer>
+
+</body>
+</html>
